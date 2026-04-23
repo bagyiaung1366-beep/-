@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Premium App</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+
+<body style="text-align:center;margin-top:50px;font-family:Arial;">
+
+<h2>Premium Access 🚀</h2>
+
+<div id="g_id_onload"
+ data-client_id="YOUR_GOOGLE_CLIENT_ID"
+ data-callback="login">
+</div>
+
+<div class="g_id_signin"></div>
+
+<p id="user"></p>
+
+<br><br>
+
+<a href="https://t.me/YOUR_BOT_USERNAME">
+  <button style="padding:10px 20px;font-size:18px;">
+    Go to Payment Bot 💳
+  </button>
+</a>
+
+<script>
+function login(response){
+ let data = JSON.parse(atob(response.credential.split('.')[1]));
+ document.getElementById("user").innerHTML =
+  "Hello " + data.name + " 👋";
+}
+</script>
+
+</body>
+</html>
+
+import sqlite3
+from telegram import Update
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
+
+TOKEN = "YOUR_BOT_TOKEN"
+ADMIN_ID = 123456789
+CHANNEL_ID = -100xxxxxxxxxx
+
+# DB
+conn = sqlite3.connect("users.db", check_same_thread=False)
+cursor = conn.cursor()
+cursor.execute("CREATE TABLE IF NOT EXISTS users (user_id INTEGER PRIMARY KEY, paid INTEGER)")
+conn.commit()
+
+# start
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    
+    cursor.execute("SELECT paid FROM users WHERE user_id=?", (user_id,))
+    data = cursor.fetchone()
+
+    if data and data[0] == 1:
+        link = await context.bot.create_chat_invite_link(CHANNEL_ID, member_limit=1)
+        await update.message.reply_text(f"🔓 Join Channel:\n{link.invite_link}")
+    else:
+        await update.message.reply_text(
+            "💸 Wave ငွေလွှဲပါ\n"
+            "📱 09981017258\n\n"
+            "ပြီးရင် Screenshot ပို့ပါ"
+        )
+
+# screenshot
+async def photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+
+    await context.bot.send_photo(
+        chat_id=ADMIN_ID,
+        photo=update.message.photo[-1].file_id,
+        caption=f"User ID: {user.id}\nApprove: /approve {user.id}"
+    )
+
+    await update.message.reply_text("⏳ Waiting for approve...")
+
+# approve
+async def approve(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        return
+
+    user_id = int(context.args[0])
+
+    cursor.execute("INSERT OR REPLACE INTO users VALUES (?,1)", (user_id,))
+    conn.commit()
+
+    link = await context.bot.create_chat_invite_link(CHANNEL_ID, member_limit=1)
+
+    await context.bot.send_message(
+        chat_id=user_id,
+        text=f"✅ Approved!\nJoin 👉 {link.invite_link}"
+    )
+
+app = ApplicationBuilder().token(TOKEN).build()
+
+app.add_handler(CommandHandler("start", start))
+app.add_handler(CommandHandler("approve", approve))
+app.add_handler(MessageHandler(filters.PHOTO, photo))
+
+app.run_polling()
+
